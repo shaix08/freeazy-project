@@ -1,0 +1,38 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Users: each user can read/write their own profile
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Spots: anyone can read; only authenticated can create; owner can update/delete
+    match /spots/{spotId} {
+      allow read: if true;
+      allow create: if request.auth != null;
+      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+
+      // Images subcollection: spots/{spotId}/images/{imageId}
+      // Any authenticated user can create (upload) an image
+      // Any authenticated user can read (view gallery)
+      // Any authenticated user can update (e.g. like: add to likedBy, increment likes)
+      // Only the uploader can delete their image
+      match /images/{imageId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null;
+        allow update: if request.auth != null;
+        allow delete: if request.auth != null && resource.data.uploadedBy == request.auth.uid;
+      }
+
+      // Comments subcollection: spots/{spotId}/comments/{commentId}
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if request.auth != null;
+        allow update: if false;
+        allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      }
+    }
+  }
+}
