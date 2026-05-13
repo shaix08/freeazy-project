@@ -8,6 +8,11 @@ import { useRouter, useSegments } from 'expo-router';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+//------------------------------------------------
+// ===== FILE PURPOSE =====
+// This file wraps the app with AuthProvider, SafeArea, gesture handler, and Stack navigator; gates first route until userMode is read from AsyncStorage.
+//------------------------------------------------
+
 const PRIMARY_COLOR = '#2D1B4E';
 
 function RootLayoutNav() {
@@ -16,6 +21,9 @@ function RootLayoutNav() {
   const router = useRouter();
   const [initialized, setInitialized] = useState(false);
 
+  // ===== SIDE EFFECT: useEffect =====
+  // ===== AUTHENTICATION: FIRST LAUNCH → WELCOME IF NO USERMODE =====
+  // Reads AsyncStorage userMode; if missing, replace route to /welcome so user picks guest or sign-in.
   useEffect(() => {
     const checkInitialRoute = async () => {
       if (loading) return;
@@ -48,6 +56,7 @@ function RootLayoutNav() {
   return (
     <Stack
       screenOptions={{
+        // ===== NAVIGATION: STACK HEADER THEME =====
         headerStyle: {
           backgroundColor: '#2D1B4E',
         },
@@ -95,6 +104,7 @@ function RootLayoutNav() {
   );
 }
 
+// ===== AUTHENTICATION: PROVIDER WRAPS ENTIRE APP =====
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

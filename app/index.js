@@ -1,3 +1,8 @@
+//------------------------------------------------
+// ===== FILE PURPOSE =====
+// This file is the main map screen: WebView Google Maps, real-time Firestore "spots", category filter + search, spot detail modal + add-spot modal, Expo Location + ImagePicker, Firebase Storage uploads, image likes, guest banner, navigation to profile and spot-details.
+//------------------------------------------------
+
 // Import React core library and essential hooks:
 // - useState: for managing component state variables
 // - useEffect: for side effects like data fetching and subscriptions
@@ -76,7 +81,9 @@ const SECONDARY_COLOR = '#4A2C7A';
 const ACCENT_COLOR = '#9d4edd';
 
 // Main component for the map screen - this is the default export
+// ===== FEATURE: MAP SCREEN (MAIN ENTRY) =====
 export default function MapScreen() {
+  // ===== STATE MANAGEMENT: useState =====
   // State for storing the user's current location with coordinates and zoom deltas
   const [location, setLocation] = useState(null);
   
@@ -107,6 +114,7 @@ export default function MapScreen() {
   // State for images selected while creating a new spot (local URIs before upload)
   const [newSpotImages, setNewSpotImages] = useState([]);
 
+  // ===== CATEGORY SYSTEM: NEW SPOT CATEGORY (STORED ON SPOT DOC) =====
   // Category (required): none | abandoned | nature | water | park
   const [category, setCategory] = useState('none');
   // Opening/closing times: Date (for picker) or null if skipped
@@ -114,6 +122,7 @@ export default function MapScreen() {
   const [closingTimeDate, setClosingTimeDate] = useState(null);
   const [showOpeningPicker, setShowOpeningPicker] = useState(false);
   const [showClosingPicker, setShowClosingPicker] = useState(false);
+  // ===== CATEGORY SYSTEM: MAP FILTER (WHICH SPOTS TO DRAW) =====
   // Map filter: all | abandoned | nature | water | park
   const [categoryFilter, setCategoryFilter] = useState('all');
   
@@ -163,6 +172,9 @@ const spotImagesUnsubscribeRef = useRef(null);
   // Ref to access the description input field for programmatic focus control
   const descriptionInputRef = useRef(null);
 
+  // ===== SIDE EFFECT: useEffect =====
+  // ===== AUTHENTICATION: ROUTE GUARD (WELCOME IF NO USER MODE) =====
+  // ===== FIREBASE READ: SUBSCRIBE SPOTS AFTER USER MODE OK =====
   // useEffect hook runs on component mount and when authLoading or router changes
   // This effect checks if the user has selected a mode (authenticated or guest)
   useEffect(() => {
@@ -203,6 +215,7 @@ const spotImagesUnsubscribeRef = useRef(null);
     };
   }, [authLoading, router]); // Re-run effect when authLoading or router changes
 
+  // ===== LOCATION SYSTEM: PERMISSION + CURRENT GPS FOR MAP CENTER =====
   // Async function to request location permission and get current user location
   const requestLocationPermission = async () => {
     try {
@@ -242,6 +255,8 @@ const spotImagesUnsubscribeRef = useRef(null);
     }
   };
 
+  // ===== FIREBASE READ: REAL-TIME ALL SPOTS (ORDER BY TIMESTAMP) =====
+  // Collection "spots": onSnapshot returns added/modified/removed docs → setSpots array for map + lists.
   // Function to subscribe to real-time updates from Firestore 'spots' collection
   // Returns an unsubscribe function to stop listening
   const subscribeToSpots = () => {
@@ -291,6 +306,9 @@ const spotImagesUnsubscribeRef = useRef(null);
   // State for storing the generated HTML string for the Google Maps WebView
   const [mapHtml, setMapHtml] = useState('');
 
+  // ===== SIDE EFFECT: useEffect =====
+  // ===== GOOGLE MAPS: REGENERATE MAP HTML =====
+  // When location, spots, filter, or selection changes, rebuild WebView HTML (markers + listeners).
   // useEffect hook to regenerate map HTML whenever dependencies change
 useEffect(() => {
   // Only generate HTML if we have a valid location
@@ -299,6 +317,10 @@ useEffect(() => {
   }
 }, [location, spots, categoryFilter, selectedLocation, addSpotModalVisible, tapOnMapMode, userProfile]); // Re-run when these values change
 
+// ===== SIDE EFFECT: useEffect =====
+// ===== PROFILE SYSTEM: LOAD USER PROFILE (USERS COLLECTION) =====
+// ===== FIREBASE READ: GET USER DOC =====
+// ===== FIREBASE WRITE: CREATE USER IF MISSING =====
 // Load the user's profile document (or create default) when authenticated
 useEffect(() => {
   const loadUserProfile = async () => {
@@ -336,17 +358,24 @@ useEffect(() => {
   }
 }, [user, isAuthenticated]);
 
+// ===== SIDE EFFECT: useEffect =====
+// ===== PROFILE SYSTEM: COPY SPOTS TO DISPLAY LIST (USERNAMES ON SPOT DOCS) =====
 // Use spots directly for display (username is stored on each spot at create time; no user-doc fetching)
 useEffect(() => {
   setSpotsWithUsernames(spots);
 }, [spots]);
 
+// ===== CATEGORY SYSTEM: FILTER SPOTS FOR MAP BY CHIP =====
+// spotsByCategory: derived list from categoryFilter (all | abandoned | nature | water | park).
 // Spots filtered by category (for map and search) - real-time, no refetch
 const spotsByCategory =
   categoryFilter === 'all'
     ? spotsWithUsernames
     : spotsWithUsernames.filter((s) => (s.category || 'none') === categoryFilter);
 
+// ===== SIDE EFFECT: useEffect =====
+// ===== SEARCH SYSTEM: FILTER SPOTS =====
+// Matches query against title, description, address, username within current category filter.
 // Filter spots based on search query or show all spots when search bar is focused
 useEffect(() => {
   const byCategory =
@@ -376,6 +405,8 @@ useEffect(() => {
   setSearchResultsVisible(true);
 }, [searchQuery, spotsWithUsernames, categoryFilter, searchResultsVisible]);
 
+// ===== SIDE EFFECT: useEffect =====
+// ===== MODAL SYSTEM: HIDE SEARCH WHEN MODAL OPENS =====
 // Hide search results when modal or add spot modal is visible
 useEffect(() => {
   if (modalVisible || addSpotModalVisible) {
@@ -383,6 +414,9 @@ useEffect(() => {
   }
 }, [modalVisible, addSpotModalVisible]);
 
+// ===== SIDE EFFECT: useEffect =====
+// ===== FIREBASE READ: REAL-TIME SPOT IMAGES (DETAIL MODAL OPEN) =====
+// Subcollection spots/{selectedSpot.id}/images for horizontal gallery + likes in modal.
 // Real-time subscription to images subcollection when spot detail modal is open
 useEffect(() => {
   if (!modalVisible || !selectedSpot?.id || !db) {
@@ -414,6 +448,8 @@ useEffect(() => {
   };
 }, [modalVisible, selectedSpot?.id, db]);
 
+  // ===== OPEN/CLOSED STATUS SYSTEM =====
+  // Opening/closing stored as "HH:mm" strings on spot; handles overnight (close before open next day).
   // Compute spot status from opening/closing times (recalculated on each render).
   // Returns "no-hours" | "open" | "closed".
   const getSpotStatus = (spot) => {
@@ -438,6 +474,7 @@ useEffect(() => {
     return currentMins >= o || currentMins <= c ? 'open' : 'closed';
   };
 
+  // ===== CATEGORY SYSTEM: MARKER LETTER (A N W P) =====
   // Category label for map marker (icon by category)
   const getCategoryLabel = (cat) => {
     const c = cat || 'none';
@@ -448,6 +485,10 @@ useEffect(() => {
     return '–';
   };
 
+  // ===== GOOGLE MAPS: BUILD HTML + EMBED MAPS JS API =====
+  // ===== MAP MARKERS: DISPLAY SPOTS ON MAP =====
+  // ===== MAP MARKERS: MARKER COLOR BY OPEN/CLOSED (GREEN RED PURPLE) =====
+  // Marker fillColor: open=#22c55e, closed=#ef4444, no-hours=#6B46C1; label text from category.
   // Function to generate the complete HTML string for Google Maps in WebView
   const generateMapHTML = () => {
     if (!location) return '';
@@ -607,6 +648,7 @@ useEffect(() => {
     setMapHtml(html);
   };
 
+  // ===== LOCATION SYSTEM: REVERSE GEOCODE (COORDS TO ADDRESS) =====
   // Async function to convert GPS coordinates to a human-readable address
   // This process is called "reverse geocoding"
   const getAddressFromCoordinates = async (latitude, longitude) => {
@@ -651,6 +693,7 @@ useEffect(() => {
     }
   };
 
+  // ===== GOOGLE MAPS: CENTER MAP ON CHOSEN SPOT (RN STATE + INJECT JS) =====
   // Function to center map on a specific spot location
   const centerMapOnSpot = (spot) => {
     if (!spot.latitude || !spot.longitude) return;
@@ -679,6 +722,8 @@ useEffect(() => {
     }
   };
 
+  // ===== GOOGLE MAPS: WEBVIEW MESSAGE BRIDGE (MARKER CLICK / MAP CLICK) =====
+  // Incoming JSON: type markerClick | mapClick | locationSelected + lat/lng from embedded Google Maps.
   // Function to handle messages sent from the WebView (Google Maps)
   // Messages are sent when user interacts with the map
   const handleWebViewMessage = async (event) => {
@@ -721,11 +766,14 @@ useEffect(() => {
         }
       }
     } catch (error) {
+      // ===== ERROR HANDLING: try catch =====
       // Log any errors in parsing or processing the message
       console.error('Error parsing WebView message:', error);
     }
   };
 
+  // ===== MODAL SYSTEM: ADD SPOT (OPEN FORM) =====
+  // ===== AUTHENTICATION: ADD SPOT REQUIRES SIGN IN =====
   // Function to initiate the process of adding a new spot
   // Called when user presses the floating "Add" button
   const handleAddSpot = () => {
@@ -759,6 +807,7 @@ useEffect(() => {
     setAddSpotModalVisible(true); // Open the add spot modal
   };
 
+  // ===== MODAL SYSTEM: TAP ON MAP TO PICK COORDINATES =====
   // Function to enable "tap on map" mode for selecting a location
   // This is an alternative way to select location instead of using current GPS
   const handleTapOnMap = () => {
@@ -789,6 +838,7 @@ useEffect(() => {
     Alert.alert('Tap on Map', 'Tap anywhere on the map to select a location for your spot.');
   };
 
+  // ===== LOCATION SYSTEM: USE DEVICE GPS INSIDE ADD-SPOT FLOW =====
   // Async function to get and use the device's current GPS location
   // Called when user presses "Use Current Location" button in add spot modal
   const handleUseCurrentLocation = async () => {
@@ -816,6 +866,7 @@ useEffect(() => {
     }
   };
 
+  // ===== IMAGE PICKER: PERMISSIONS (MEDIA LIBRARY) =====
   // Helper to request media library permission (for gallery access)
   const requestMediaLibraryPermission = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -829,6 +880,7 @@ useEffect(() => {
     return true;
   };
 
+  // ===== IMAGE PICKER: PERMISSIONS (CAMERA) =====
   // Helper to request camera permission (for taking photos)
   const requestCameraPermission = async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
@@ -842,6 +894,7 @@ useEffect(() => {
     return true;
   };
 
+  // ===== IMAGE PICKER: LAUNCH GALLERY (MULTI SELECT) =====
   // Allow user to pick one or more images from gallery
   const handlePickImagesFromGallery = async () => {
     const hasPermission = await requestMediaLibraryPermission();
@@ -868,6 +921,7 @@ useEffect(() => {
     }
   };
 
+  // ===== IMAGE PICKER: LAUNCH CAMERA =====
   // Allow user to take a photo with the camera
   const handleTakePhoto = async () => {
     const hasPermission = await requestCameraPermission();
@@ -890,6 +944,8 @@ useEffect(() => {
     }
   };
 
+  // ===== FIREBASE STORAGE: UPLOAD IMAGE (BINARY TO STORAGE REF) =====
+  // Path spots/{uid}/{timestamp_index.ext}; returns download URLs for Firestore image docs.
   // Upload all selected images for a spot to Firebase Storage and return their download URLs.
   // Storage path must be spots/{auth.currentUser.uid}/{fileName} per Security Rules.
   const uploadImagesForSpot = async (spotId, imageUris) => {
@@ -967,6 +1023,7 @@ useEffect(() => {
     }
   };
 
+  // ===== FIREBASE WRITE: ADD IMAGE METADATA DOC (SUBCOLLECTION) =====
   // Add one image document to a spot's images subcollection (spots/{spotId}/images)
   const addImageDocToSpot = async (spotId, imageUrl, uploadedBy, uploadedByName) => {
     if (!db || !spotId || !imageUrl) return null;
@@ -982,6 +1039,8 @@ useEffect(() => {
     return newRef.id;
   };
 
+  // ===== FIREBASE STORAGE: UPLOAD ONE PHOTO TO EXISTING SPOT =====
+  // ===== FIREBASE WRITE: IMAGE DOC AFTER UPLOAD =====
   // Upload one image to an existing spot (any authenticated user). Used from spot detail modal.
   const addImageToSpot = async (spotId, imageUri) => {
     const currentUser = auth?.currentUser;
@@ -1005,6 +1064,7 @@ useEffect(() => {
     }
   };
 
+  // ===== FIREBASE UPDATE: LIKE IMAGE (ARRAYUNION + INCREMENT) =====
   // Toggle like on an image. Prevents duplicate likes from same user.
   const handleLikeImage = async (imageId) => {
     const currentUser = auth?.currentUser;
@@ -1027,6 +1087,9 @@ useEffect(() => {
     }
   };
 
+  // ===== FIREBASE WRITE: ADD NEW SPOT + OPTIONAL IMAGES =====
+  // ===== CATEGORY SYSTEM: SAVE CATEGORY ON SPOT DOC =====
+  // ===== OPEN/CLOSED STATUS SYSTEM: SAVE HOURS AS HH:MM STRINGS =====
   // Async function to save a new spot to Firestore database
   // Validates inputs and handles authentication before saving
   const handleSaveSpot = async () => {
@@ -1087,6 +1150,8 @@ useEffect(() => {
       const formatTime = (d) =>
         d ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : null;
 
+      // ===== FIREBASE WRITE: CREATE SPOT DOCUMENT =====
+      // Fields sent: title, description, lat/lng, address, userId, username, timestamp, category, openingTime, closingTime.
       const spotRef = await addDoc(collection(db, 'spots'), {
         title: newSpotName.trim(),
         description: newSpotDescription.trim(),
@@ -1101,6 +1166,7 @@ useEffect(() => {
         closingTime: formatTime(closingTimeDate) || null,
       });
 
+      // ===== FIREBASE STORAGE: UPLOAD NEW SPOT IMAGES THEN IMAGE DOCS =====
       // Upload selected images to Storage and create docs in spots/{spotId}/images subcollection
       if (newSpotImages.length > 0) {
         const imageUrls = await uploadImagesForSpot(spotRef.id, newSpotImages);
@@ -1123,6 +1189,7 @@ useEffect(() => {
       
       Alert.alert('Success', 'Spot added successfully!');
     } catch (error) {
+      // ===== ERROR HANDLING: try catch =====
       // Log error for debugging
       console.error('Error adding spot:', error);
       
@@ -1148,6 +1215,7 @@ useEffect(() => {
   return (
     // Main container that fills the entire screen
     <View style={styles.container}>
+      {/* ===== GOOGLE MAPS: DISPLAY MAP (WEBVIEW OR WEB PLACEHOLDER) ===== */}
       {/* Conditional rendering: if HTML is ready, show WebView; otherwise show placeholder */}
       {Platform.OS === 'web' ? (
         // Web platform doesn't support WebView - show message
@@ -1176,6 +1244,7 @@ useEffect(() => {
         </View>
       )}
 
+      {/* ===== MODAL SYSTEM: ADD SPOT FAB ===== */}
       {/* Add Spot Button - Only show if authenticated */}
       {/* Floating action button in bottom right corner */}
       {isAuthenticated && (
@@ -1185,6 +1254,7 @@ useEffect(() => {
         </TouchableOpacity>
       )}
       
+      {/* ===== CATEGORY SYSTEM: FILTER CHIPS + SEARCH SYSTEM: SEARCH BAR ===== */}
       {/* Category filter buttons + Search bar */}
       <View style={styles.topControlsContainer}>
         <ScrollView
@@ -1250,6 +1320,7 @@ useEffect(() => {
         </View>
       </View>
 
+      {/* ===== SEARCH SYSTEM: RESULTS DROPDOWN ===== */}
       {/* Search Results Modal */}
       {searchResultsVisible && filteredSpots.length > 0 && (
         <View style={styles.searchResultsContainer}>
@@ -1274,8 +1345,10 @@ useEffect(() => {
                 key={spot.id}
                 style={styles.searchResultItem}
                 onPress={() => {
+                  // ===== GOOGLE MAPS: CENTER ON SEARCH RESULT =====
                   // Center map on the selected spot
                   centerMapOnSpot(spot);
+                  // ===== MODAL SYSTEM: SPOT DETAIL MODAL =====
                   // Show spot details modal
                   setSelectedSpot(spot);
                   setModalVisible(true);
@@ -1330,6 +1403,7 @@ useEffect(() => {
         </View>
       )}
 
+      {/* ===== AUTHENTICATION: GUEST MODE BANNER ===== */}
       {/* Guest Mode Indicator */}
       {/* Banner at top showing user is in view-only guest mode */}
       {isGuest && (
@@ -1345,6 +1419,7 @@ useEffect(() => {
         </View>
       )}
 
+      {/* ===== MODAL SYSTEM: TAP ON MAP MODE BANNER ===== */}
       {/* Tap on Map Mode Indicator */}
       {/* Banner shown when user is in "tap on map" mode to select a location */}
       {tapOnMapMode && !searchResultsVisible && (
@@ -1360,6 +1435,7 @@ useEffect(() => {
         </View>
       )}
 
+      {/* ===== NAVIGATION: MOVE TO SCREEN (PROFILE / SPOT LIST) ===== */}
       {/* List Button */}
       {/* Floating button in bottom left to switch to list view */}
       <TouchableOpacity 
@@ -1370,6 +1446,7 @@ useEffect(() => {
         <Ionicons name="list" size={24} color="#fff" />
       </TouchableOpacity>
 
+      {/* ===== MODAL SYSTEM: SPOT DETAIL (MARKER TAP) ===== */}
       {/* Spot Detail Modal */}
       {/* Modal that displays full details of a selected spot when user taps a marker */}
       <Modal
@@ -1415,6 +1492,7 @@ useEffect(() => {
                   style={styles.reviewsDetailsButton}
                   onPress={() => {
                     setModalVisible(false);
+                    // ===== NAVIGATION: MOVE TO SCREEN =====
                     router.push({ pathname: '/spot-details', params: { spotId: selectedSpot.id } });
                   }}
                 >
@@ -1422,6 +1500,7 @@ useEffect(() => {
                   <Text style={styles.reviewsDetailsButtonText}>Reviews & full details</Text>
                 </TouchableOpacity>
 
+                {/* ===== IMAGE GALLERY SYSTEM: PHOTOS IN MODAL + ADD PHOTO ===== */}
                 {/* Spot images from subcollection (real-time) with uploader and like */}
                 <View style={styles.modalImagesSection}>
                   <View style={styles.modalImagesSectionHeader}>
@@ -1433,6 +1512,7 @@ useEffect(() => {
                           const currentUser = auth?.currentUser;
                           if (!currentUser || !selectedSpot?.id) return;
                           try {
+                            // ===== IMAGE PICKER: SINGLE IMAGE FOR EXISTING SPOT =====
                             const result = await ImagePicker.launchImageLibraryAsync({
                               mediaTypes: ImagePicker.MediaTypeOptions.Images,
                               allowsMultipleSelection: false,
@@ -1499,6 +1579,7 @@ useEffect(() => {
         </View>
       </Modal>
 
+      {/* ===== MODAL SYSTEM: ADD SPOT (FORM + TIME PICKERS + IMAGES) ===== */}
       {/* Add Spot Modal */}
       {/* Complex modal for creating a new spot with form inputs and location selection */}
       <Modal

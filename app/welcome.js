@@ -1,3 +1,8 @@
+//------------------------------------------------
+// ===== FILE PURPOSE =====
+// This file is the welcome / auth screen: email login, sign up, guest mode, and redirect if already signed in.
+//------------------------------------------------
+
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, Text, TextInput, TouchableOpacity, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { auth } from '../firebase.config';
@@ -12,6 +17,8 @@ const SECONDARY_COLOR = '#4A2C7A';
 const ACCENT_COLOR = '#6B46C1';
 
 export default function WelcomeScreen() {
+  // ===== STATE MANAGEMENT: useState =====
+  // isLogin: toggles UI between login vs sign-up for the same form fields.
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -19,8 +26,10 @@ export default function WelcomeScreen() {
   const { isAuthenticated, loading: authLoading } = useAuth();
   const router = useRouter();
 
+  // ===== SIDE EFFECT: useEffect =====
+  // ===== NAVIGATION: MOVE TO SCREEN =====
+  // If Firebase user exists (authenticated), skip welcome and go to home.
   useEffect(() => {
-    // If user is already authenticated, redirect to home screen
     if (!authLoading && isAuthenticated) {
       router.replace('/home');
     }
@@ -34,6 +43,8 @@ export default function WelcomeScreen() {
     );
   }
 
+  // ===== AUTHENTICATION: SIGN UP USER =====
+  // Sends email + password to Firebase Auth; on success persists userMode and navigates home.
   const handleSignUp = async () => {
     if (!email.trim() || !password.trim()) {
       Alert.alert('Error', 'Please fill in all fields');
@@ -47,6 +58,7 @@ export default function WelcomeScreen() {
 
     setLoading(true);
     try {
+      // ===== ERROR HANDLING: try catch =====
       await createUserWithEmailAndPassword(auth, email.trim(), password);
       await AsyncStorage.setItem('userMode', 'authenticated');
       router.replace('/home');
@@ -58,6 +70,8 @@ export default function WelcomeScreen() {
     }
   };
 
+  // ===== AUTHENTICATION: LOGIN USER =====
+  // Firebase returns a session; AuthContext sets user; AsyncStorage marks authenticated for routing.
   const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {
       Alert.alert('Error', 'Please fill in all fields');
@@ -66,6 +80,7 @@ export default function WelcomeScreen() {
 
     setLoading(true);
     try {
+      // ===== ERROR HANDLING: try catch =====
       await signInWithEmailAndPassword(auth, email.trim(), password);
       await AsyncStorage.setItem('userMode', 'authenticated');
       router.replace('/home');
@@ -77,8 +92,11 @@ export default function WelcomeScreen() {
     }
   };
 
+  // ===== AUTHENTICATION: GUEST MODE (NO FIREBASE USER) =====
+  // Stores userMode guest locally so map opens read-only without email/password.
   const handleGuestMode = async () => {
     await AsyncStorage.setItem('userMode', 'guest');
+    // ===== NAVIGATION: MOVE TO SCREEN =====
     router.replace('/');
   };
 

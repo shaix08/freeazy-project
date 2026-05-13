@@ -3,10 +3,11 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "scripts": {
-    "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web"
+    "start": "cross-env NODE_OPTIONS=--use-system-ca expo start",
+    "android": "cross-env NODE_OPTIONS=--use-system-ca expo start --android",
+    "ios": "cross-env NODE_OPTIONS=--use-system-ca expo start --ios",
+    "web": "cross-env NODE_OPTIONS=--use-system-ca expo start --web",
+    "doctor": "cross-env NODE_OPTIONS=--use-system-ca npx expo-doctor"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^2.2.0",
@@ -33,7 +34,8 @@
   "devDependencies": {
     "@babel/core": "^7.25.2",
     "babel-preset-expo": "~54.0.0",
-    "baseline-browser-mapping": "^2.9.19"
+    "baseline-browser-mapping": "^2.9.19",
+    "cross-env": "^10.1.0"
   },
   "private": true
 }

@@ -1,3 +1,8 @@
+//------------------------------------------------
+// ===== FILE PURPOSE =====
+// This file is the profile / "My spots" screen: Firestore spots list, distance sort, username edit modal, delete own spots, logout.
+//------------------------------------------------
+
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, FlatList, Text, TouchableOpacity, ActivityIndicator, Alert, Modal, TextInput } from 'react-native';
 import { collection, query, onSnapshot, orderBy, doc, deleteDoc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
@@ -13,6 +18,8 @@ const PRIMARY_COLOR = '#2D1B4E';
 const SECONDARY_COLOR = '#4A2C7A';
 const ACCENT_COLOR = '#6B46C1';
 
+// ===== LOCATION SYSTEM: DISTANCE BETWEEN TWO GPS POINTS (KM) =====
+// Haversine formula: inputs lat/lon degrees; output km for sorting "nearest first".
 function calculateDistance(lat1, lon1, lat2, lon2) {
   const R = 6371; // Radius of the Earth in km
   const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -26,19 +33,25 @@ function calculateDistance(lat1, lon1, lat2, lon2) {
 }
 
 export default function SpotListScreen() {
+  // ===== STATE MANAGEMENT: useState =====
+  // spots: all spots from Firestore (newest first). userSpots: filtered where spot.userId === current uid.
   const [spots, setSpots] = useState([]);
   const [sortedSpots, setSortedSpots] = useState([]);
   const [userSpots, setUserSpots] = useState([]);
+  // userLocation: device GPS after permission; used only to sort userSpots by distance.
   const [userLocation, setUserLocation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [username, setUsername] = useState('');
   const [editingUsername, setEditingUsername] = useState(false);
   const [newUsername, setNewUsername] = useState('');
   const [userSpotsCount, setUserSpotsCount] = useState(0);
-  const { isAuthenticated, isGuest, user } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const router = useRouter();
 
+  // ===== SIDE EFFECT: useEffect =====
+  // Requests foreground location permission, subscribes to all spots, loads profile when signed in.
   useEffect(() => {
+    // ===== LOCATION SYSTEM: REQUEST PERMISSION + READ GPS =====
     requestLocation();
     const unsubscribe = subscribeToSpots();
     if (isAuthenticated && user) {
@@ -49,8 +62,10 @@ export default function SpotListScreen() {
     };
   }, [isAuthenticated, user]);
 
+  // ===== SIDE EFFECT: useEffect =====
+  // ===== PROFILE SYSTEM: LOAD USER SPOTS =====
+  // Filters in-memory spots where userId matches Firebase uid; updates count for header.
   useEffect(() => {
-    // Filter user's spots
     if (isAuthenticated && user) {
       const mySpots = spots.filter(spot => spot.userId === user.uid);
       setUserSpots(mySpots);
@@ -61,8 +76,9 @@ export default function SpotListScreen() {
     }
   }, [spots, isAuthenticated, user]);
 
+  // ===== SIDE EFFECT: useEffect =====
+  // Sorts my spots by ascending distance when userLocation exists; otherwise shows userSpots unsorted.
   useEffect(() => {
-    // Calculate distances and sort user's spots
     if (userSpots.length > 0 && userLocation) {
       const spotsWithDistance = userSpots.map(spot => ({
         ...spot,
@@ -80,6 +96,7 @@ export default function SpotListScreen() {
     }
   }, [userSpots, userLocation]);
 
+  // ===== LOCATION SYSTEM: EXPO LOCATION PERMISSION + CURRENT POSITION =====
   const requestLocation = async () => {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -97,6 +114,8 @@ export default function SpotListScreen() {
     }
   };
 
+  // ===== FIREBASE READ: LOAD OR CREATE USER PROFILE =====
+  // users/{uid}: if missing, FIREBASE WRITE creates default username + email + createdAt.
   const loadUserProfile = async () => {
     const currentUser = auth?.currentUser;
     if (!db || !currentUser) return;
@@ -110,7 +129,7 @@ export default function SpotListScreen() {
         setUsername(userSnap.data().username || '');
         setNewUsername(userSnap.data().username || '');
       } else {
-        // Create user profile if it doesn't exist
+        // ===== FIREBASE WRITE: CREATE USER DOCUMENT IF MISSING =====
         const defaultUsername = currentUser.email?.split('@')[0] || 'User';
         await setDoc(userRef, {
           username: defaultUsername,
@@ -125,6 +144,8 @@ export default function SpotListScreen() {
     }
   };
 
+  // ===== FIREBASE UPDATE: UPDATE USERNAME ON PROFILE =====
+  // Writes only { username } to users/{uid} after validation.
   const handleUpdateUsername = async () => {
     if (!db || !user) return;
     
@@ -141,6 +162,7 @@ export default function SpotListScreen() {
     
     try {
       const userRef = doc(db, 'users', user.uid);
+      // ===== ERROR HANDLING: try catch =====
       await updateDoc(userRef, {
         username: trimmedUsername,
       });
@@ -153,6 +175,8 @@ export default function SpotListScreen() {
     }
   };
 
+  // ===== FIREBASE READ: REAL-TIME ALL SPOTS =====
+  // Collection "spots": ordered by timestamp desc; snapshot.docs mapped to { id, ...fields }.
   const subscribeToSpots = () => {
     if (!db) {
       console.warn('Firestore not initialized');
@@ -181,6 +205,8 @@ export default function SpotListScreen() {
     }
   };
 
+  // ===== FIREBASE DELETE: DELETE USER SPOT =====
+  // Security: UI checks spot.userId === user.uid before calling deleteDoc on spots/{spotId}.
   const handleDeleteSpot = async (spot) => {
     if (!isAuthenticated) {
       Alert.alert('Error', 'You must be signed in to delete spots.');
@@ -208,6 +234,7 @@ export default function SpotListScreen() {
               }
 
               const spotRef = doc(db, 'spots', spot.id);
+              // ===== FIREBASE DELETE: REMOVE DOCUMENT =====
               await deleteDoc(spotRef);
               Alert.alert('Success', 'Spot deleted successfully!');
             } catch (error) {
@@ -220,6 +247,8 @@ export default function SpotListScreen() {
     );
   };
 
+  // ===== AUTHENTICATION: LOGOUT USER =====
+  // Signs out Firebase if authenticated, clears AsyncStorage userMode, navigates to welcome.
   const handleLogout = async () => {
     Alert.alert(
       'Log Out',
@@ -361,7 +390,7 @@ export default function SpotListScreen() {
         }
       />
       
-      {/* Edit Username Modal */}
+      {/* ===== MODAL SYSTEM: EDIT USERNAME ===== */}
       <Modal
         visible={editingUsername}
         transparent={true}
@@ -408,6 +437,7 @@ export default function SpotListScreen() {
       <View style={styles.buttonContainer}>
         <TouchableOpacity
           style={styles.backButton}
+          // ===== NAVIGATION: MOVE TO SCREEN =====
           onPress={() => router.back()}
         >
           <Ionicons name="arrow-back" size={24} color="#fff" />

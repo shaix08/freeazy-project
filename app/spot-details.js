@@ -1,3 +1,8 @@
+//------------------------------------------------
+// ===== FILE PURPOSE =====
+// This file is spot detail: one spot from Firestore, photo gallery subcollection, reviews (comments) with ratings, open/closed hours, fullscreen image viewer.
+//------------------------------------------------
+
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   View,
@@ -39,6 +44,8 @@ const ACCENT_LIGHT = '#c77dff';
 const TEXT_WHITE = '#ffffff';
 const TEXT_MUTED = 'rgba(255,255,255,0.85)';
 
+// ===== REVIEWS SYSTEM: STAR ROW UI (DISPLAY OR EDIT RATING) =====
+// value: 0–5 stars shown; editable + onSelect used when user picks rating for a new review.
 function StarRating({ value, size = 20, editable, onSelect }) {
   const stars = [1, 2, 3, 4, 5];
   return (
@@ -63,11 +70,15 @@ function StarRating({ value, size = 20, editable, onSelect }) {
 }
 
 export default function SpotDetailsScreen() {
+  // spotId from route params — document id in Firestore collection "spots".
   const { spotId } = useLocalSearchParams();
   const router = useRouter();
   const { user, isAuthenticated } = useAuth();
+  // spot: main document fields (title, description, address, openingTime, closingTime, username, ...).
   const [spot, setSpot] = useState(null);
+  // spotImages: rows from subcollection spots/{spotId}/images (imageUrl, uploadedAt, ...).
   const [spotImages, setSpotImages] = useState([]);
+  // comments: reviews from spots/{spotId}/comments (text, rating, userId, userName, createdAt).
   const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [newCommentText, setNewCommentText] = useState('');
@@ -78,7 +89,8 @@ export default function SpotDetailsScreen() {
   const commentsUnsubscribeRef = useRef(null);
   const imagesUnsubscribeRef = useRef(null);
 
-  // Compute spot status from opening/closing times (recalculated on each render)
+  // ===== OPEN/CLOSED STATUS SYSTEM =====
+  // Compares current clock to openingTime/closingTime strings "HH:mm"; overnight window when open > close.
   const getSpotStatus = (s) => {
     if (!s) return 'no-hours';
     const open = s.openingTime ?? null;
@@ -102,17 +114,20 @@ export default function SpotDetailsScreen() {
 
   const spotStatus = getSpotStatus(spot);
 
-  // Images for full-screen viewer: { uri } format, memoized to avoid re-renders
+  // ===== FULLSCREEN IMAGE VIEW =====
+  // viewerImages: [{ uri }] for react-native-image-viewing; built from spotImages[].imageUrl.
   const viewerImages = useMemo(
     () => spotImages.map((img) => ({ uri: img.imageUrl })),
     [spotImages]
   );
 
+  // ===== IMAGE GALLERY SYSTEM: OPEN FULLSCREEN AT INDEX =====
   const openImageViewer = useCallback((index) => {
     setSelectedImageIndex(index);
     setIsViewerVisible(true);
-  }, []);
+  }, []  );
 
+  // ===== IMAGE GALLERY SYSTEM: HORIZONTAL THUMBNAIL ROW =====
   const renderGalleryItem = useCallback(
     ({ item, index }) => (
       <TouchableOpacity
@@ -125,12 +140,15 @@ export default function SpotDetailsScreen() {
     [openImageViewer]
   );
 
-  // Load spot document
+  // ===== SIDE EFFECT: useEffect =====
+  // ===== FIREBASE READ: LOAD ONE SPOT DOCUMENT =====
+  // Reads spots/{spotId}; response merged into { id, ...data } for React state.
   useEffect(() => {
     if (!spotId || !db) return;
     const load = async () => {
       try {
         const spotRef = doc(db, 'spots', spotId);
+        // getDoc: single read; exists() false → spot missing.
         const snap = await getDoc(spotRef);
         if (snap.exists()) setSpot({ id: snap.id, ...snap.data() });
         else setSpot(null);
@@ -144,7 +162,9 @@ export default function SpotDetailsScreen() {
     load();
   }, [spotId, db]);
 
-  // Real-time images subcollection
+  // ===== SIDE EFFECT: useEffect =====
+  // ===== FIREBASE READ: REAL-TIME SPOT IMAGES SUBCOLLECTION =====
+  // Path: spots/{spotId}/images ordered by uploadedAt desc; each doc: imageUrl, uploadedBy, likes, ...
   useEffect(() => {
     if (!spotId || !db) return;
     const imagesRef = collection(db, 'spots', spotId, 'images');
@@ -163,7 +183,10 @@ export default function SpotDetailsScreen() {
     };
   }, [spotId, db]);
 
-  // Real-time comments subcollection
+  // ===== SIDE EFFECT: useEffect =====
+  // ===== FIREBASE READ: REAL-TIME REVIEWS (COMMENTS SUBCOLLECTION) =====
+  // ===== REVIEWS SYSTEM: LOAD REVIEWS =====
+  // Path: spots/{spotId}/comments ordered by createdAt desc; used for list + average rating.
   useEffect(() => {
     if (!spotId || !db) return;
     const commentsRef = collection(db, 'spots', spotId, 'comments');
@@ -182,13 +205,19 @@ export default function SpotDetailsScreen() {
     };
   }, [spotId, db]);
 
+  // ===== REVIEWS SYSTEM: AVERAGE RATING FROM LOADED COMMENTS =====
+  // averageRating: mean of comment.rating; totalReviews: comments.length.
   const averageRating =
     comments.length > 0
       ? comments.reduce((sum, c) => sum + (c.rating || 0), 0) / comments.length
       : 0;
   const totalReviews = comments.length;
 
+  // ===== REVIEWS SYSTEM: ADD REVIEW =====
+  // ===== FIREBASE WRITE: ADD COMMENT DOCUMENT =====
+  // Sends { text, userId, userName, rating, createdAt: serverTimestamp() } to spots/{spotId}/comments.
   const handleSubmitReview = async () => {
+    // ===== AUTHENTICATION: REVIEW REQUIRES SIGNED-IN USER =====
     const currentUser = auth?.currentUser;
     if (!currentUser || !isAuthenticated) {
       Alert.alert('Sign in required', 'Please sign in to leave a review.');
@@ -209,6 +238,7 @@ export default function SpotDetailsScreen() {
     try {
       const commentsRef = collection(db, 'spots', spotId, 'comments');
       const userName = user?.email?.split('@')[0] || 'User';
+      // ===== ERROR HANDLING: try catch =====
       await addDoc(commentsRef, {
         text,
         userId: currentUser.uid,
@@ -226,6 +256,7 @@ export default function SpotDetailsScreen() {
     }
   };
 
+  // ===== FIREBASE DELETE: DELETE OWN REVIEW =====
   const handleDeleteComment = (comment) => {
     if (auth?.currentUser?.uid !== comment.userId) return;
     Alert.alert(
@@ -238,6 +269,7 @@ export default function SpotDetailsScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
+              // ===== FIREBASE DELETE: COMMENT DOCUMENT =====
               await deleteDoc(doc(db, 'spots', spotId, 'comments', comment.id));
             } catch (e) {
               console.error('Delete comment error:', e);
@@ -282,7 +314,7 @@ export default function SpotDetailsScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Image gallery at top */}
+        {/* ===== IMAGE GALLERY SYSTEM: PHOTOS CARD ===== */}
         <View style={styles.galleryCard}>
           <Text style={styles.sectionHeader}>Photos</Text>
           {spotImages.length === 0 ? (
@@ -305,7 +337,7 @@ export default function SpotDetailsScreen() {
           )}
         </View>
 
-        {/* Spot info card */}
+        {/* Spot info: title + ===== OPEN/CLOSED STATUS SYSTEM ===== badge */}
         <View style={styles.card}>
           <View style={styles.spotTitleRow}>
             <Text style={styles.sectionHeader}>{spot.title}</Text>
@@ -337,7 +369,7 @@ export default function SpotDetailsScreen() {
           )}
         </View>
 
-        {/* Average rating & total reviews */}
+        {/* ===== REVIEWS SYSTEM: RATING SUMMARY CARD ===== */}
         <View style={styles.card}>
           <Text style={styles.sectionHeader}>Rating & reviews</Text>
           <View style={styles.ratingSummaryRow}>
@@ -350,7 +382,7 @@ export default function SpotDetailsScreen() {
           </View>
         </View>
 
-        {/* Add review (stars + comment) */}
+        {/* ===== REVIEWS SYSTEM: ADD REVIEW FORM (AUTHENTICATED ONLY) ===== */}
         {isAuthenticated && (
           <View style={styles.card}>
             <Text style={styles.sectionHeader}>Your review</Text>
@@ -383,7 +415,7 @@ export default function SpotDetailsScreen() {
           </View>
         )}
 
-        {/* Comments list */}
+        {/* ===== REVIEWS SYSTEM: REVIEWS LIST ===== */}
         <View style={styles.card}>
           <Text style={styles.sectionHeader}>Reviews ({comments.length})</Text>
           {comments.length === 0 ? (
@@ -419,7 +451,7 @@ export default function SpotDetailsScreen() {
         <View style={styles.bottomSpacer} />
       </ScrollView>
 
-      {/* Full-screen image viewer: swipe, pinch-zoom, index, close */}
+      {/* ===== FULLSCREEN IMAGE VIEW (PINCH / SWIPE) ===== */}
       <ImageViewing
         images={viewerImages}
         imageIndex={selectedImageIndex}

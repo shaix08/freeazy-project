@@ -1,3 +1,8 @@
+//------------------------------------------------
+// ===== FILE PURPOSE =====
+// This file is the signed-in home dashboard: loads username from Firestore users/{uid}, shows 5 newest spots, buttons to map and profile.
+//------------------------------------------------
+
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -18,12 +23,17 @@ const SECONDARY_COLOR = '#4A2C7A';
 const ACCENT_COLOR = '#6B46C1';
 
 export default function HomeScreen() {
+  // ===== STATE MANAGEMENT: useState =====
+  // recentSpots: up to 5 newest documents from Firestore "spots" (real-time).
   const [recentSpots, setRecentSpots] = useState([]);
   const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(true);
   const { user, isAuthenticated } = useAuth();
   const router = useRouter();
 
+  // ===== SIDE EFFECT: useEffect =====
+  // ===== AUTHENTICATION: LOGIN CHECK =====
+  // Redirects unauthenticated users to welcome; otherwise loads profile and subscribes to spots.
   useEffect(() => {
     if (!isAuthenticated || !user) {
       router.replace('/welcome');
@@ -38,13 +48,17 @@ export default function HomeScreen() {
     };
   }, [isAuthenticated, user]);
 
+  // ===== FIREBASE READ: LOAD USER PROFILE (USERS COLLECTION) =====
+  // Firestore users/{uid} holds { username, email, createdAt }; fallback to email local-part if missing.
   const loadUserProfile = async () => {
     const currentUser = auth?.currentUser;
     if (!db || !currentUser) return;
 
     try {
+      // ===== ERROR HANDLING: try catch =====
       console.log('Loading profile for UID:', auth.currentUser?.uid);
       const userRef = doc(db, 'users', auth.currentUser.uid);
+      // getDoc returns one snapshot; data() is the fields stored for this user.
       const userSnap = await getDoc(userRef);
 
       if (userSnap.exists()) {
@@ -58,6 +72,8 @@ export default function HomeScreen() {
     }
   };
 
+  // ===== FIREBASE READ: REAL-TIME LISTEN RECENT SPOTS =====
+  // Collection "spots": documents with title, address, username, timestamp, etc. Query: newest first, limit 5.
   const subscribeToRecentSpots = () => {
     if (!db) {
       setLoading(false);
@@ -71,6 +87,7 @@ export default function HomeScreen() {
         limit(5)
       );
 
+      // onSnapshot pushes updates whenever any of the 5 visible spots change on the server.
       const unsubscribe = onSnapshot(
         q,
         (snapshot) => {
@@ -95,6 +112,8 @@ export default function HomeScreen() {
     }
   };
 
+  // ===== NAVIGATION: MOVE TO SCREEN =====
+  // Tapping a recent spot opens the main map route (index).
   const renderSpotItem = ({ item }) => (
     <TouchableOpacity
       style={styles.spotCard}
@@ -171,6 +190,7 @@ export default function HomeScreen() {
 
           <TouchableOpacity
             style={[styles.primaryButton, styles.profileButton]}
+            // ===== NAVIGATION: MOVE TO SCREEN =====
             onPress={() => router.push('/spot-list')}
           >
             <Ionicons name="person" size={24} color="#fff" />
